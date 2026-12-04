@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0b7a5c">
+<title>Копилка на цель</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--fg:#14231f;--mut:#5b6d67;--line:#d5e0dc;--acc:#0b7a5c;--on:#fff;--bad:#b3362b}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1715;--card:#17221f;--fg:#e6efec;--mut:#93a7a0;--line:#2a3a35;--acc:#3ccf9f;--on:#06231a;--bad:#ff8a7e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px;display:grid;gap:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+h1{font-size:22px;margin:0;color:var(--title,var(--fg))}h2{font-size:16px;margin:0 0 10px}
+.mut{color:var(--mut);font-size:13px}.bad{color:var(--bad)}
+.big{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+input,select,button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0;width:100%}
+button{cursor:pointer;width:auto}
+button.main{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600;margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+li span{min-width:0;overflow-wrap:anywhere}
+a{color:var(--acc)}
+.pcts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pcts button{flex:1}
+.pcts button[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+input[type=color]{height:42px;padding:4px;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Копилка на цель</h1>
+
+<section aria-live="polite">
+  <div class="big" id="saved">—</div>
+  <div id="ofGoal" class="mut">Укажите цель ниже</div>
+  <div class="bar"><i id="fill"></i></div>
+  <div id="stats"></div>
+</section>
+
+<section>
+  <h2>Цель</h2>
+  <form id="goalForm">
+    <div class="grid">
+      <label>Название<input id="gName" maxlength="60" placeholder="Например, отпуск"></label>
+      <label>Сумма<input id="gSum" type="number" min="0.01" step="0.01" required></label>
+      <label>Валюта цели<select id="gCur"></select></label>
+      <label>Накопить к дате<input id="gDate" type="date"></label>
+    </div>
+    <button class="main">Сохранить цель</button>
+  </form>
+</section>
+
+<section>
+  <h2>Получил зарплату</h2>
+  <p class="mut">Каждый раз вписывайте ту сумму, которую получили.</p>
+  <div class="grid">
+    <label>Сколько получил<input id="pSum" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label>Валюта<select id="pCur"></select></label>
+  </div>
+  <div class="pcts" id="pcts" role="group" aria-label="Процент от зарплаты"></div>
+  <div class="big" id="pRes">—</div>
+  <div class="mut" id="pInfo"></div>
+  <button class="main" id="pAdd" type="button">Отложить в копилку</button>
+  <div class="mut" id="pMsg" role="status"></div>
+</section>
+
+<section>
+  <h2>Пополнить или снять</h2>
+  <form id="opForm">
+    <div class="grid">
+      <label>Операция<select id="oType"><option value="1">Пополнение</option><option value="-1">Снятие</option></select></label>
+      <label>Сумма<input id="oSum" type="number" min="0.01" step="0.01" required></label>
+      <label>Валюта<select id="oCur"></select></label>
+      <label>Дата<input id="oDate" type="date" required></label>
+    </div>
+    <button class="main">Записать</button>
+  </form>
+</section>
+
+<section><h2>История</h2><ul id="list"></ul></section>
+
+<section>
+  <div class="row"><h2>Курс к гривне</h2><button id="refresh" type="button">Обновить</button></div>
+  <div class="mut" id="rateInfo">Загружаю курс…</div>
+  <ul id="rates"></ul>
+  <div class="mut" id="credit"></div>
+</section>
+
+<section>
+  <h2>Цвета</h2>
+  <div class="grid">
+    <label>Кнопки и шкала<input id="cAcc" type="color"></label>
+    <label>Фон<input id="cBg" type="color"></label>
+    <label>Блоки<input id="cCard" type="color"></label>
+  </div>
+  <button id="cReset" type="button" style="margin-top:10px">Вернуть стандартные</button>
+</section>
+
+<section>
+  <h2>Резервная копия</h2>
+  <p class="mut">Данные хранятся только в этом браузере. Иногда сохраняйте копию.</p>
+  <div class="row">
+    <button id="exp" type="button">Скачать копию</button>
+    <label>Восстановить из файла<input id="imp" type="file" accept=".json"></label>
+  </div>
+  <div id="msg" class="mut"></div>
+</section>
+</main>
+<script>
+const CUR=['UAH','USD','EUR','PLN','GBP','CHF','CZK'];
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{$('msg').textContent='Браузер не даёт сохранить данные. Скачайте копию.'}};
+let data=load('kopilka',{goal:null,ops:[]});
+let rates=load('kopilka-rates',null); // {uah:{USD:..},date,source,fetched}
+
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const money=(n,c)=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+c;
+const conv=(n,from,to)=>{if(from===to)return n;const a=from==='UAH'?1:rates?.uah[from],b=to==='UAH'?1:rates?.uah[to];return a&&b?n*a/b:null};
+
+async function getJSON(url){
+  const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+async function fromNBU(){
+  const list=await getJSON('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json');
+  const uah={};
+  list.forEach(x=>{if(CUR.includes(x.cc)&&x.rate>0)uah[x.cc]=x.rate});
+  if(!uah.USD||!uah.EUR)throw new Error('format');
+  return {uah,date:list[0].exchangedate,source:'НБУ, официальный курс'};
+}
+async function fromER(){
+  const j=await getJSON('https://open.er-api.com/v6/latest/USD');
+  if(j.result!=='success'||!j.rates?.UAH)throw new Error('format');
+  const uah={};
+  CUR.slice(1).forEach(c=>{if(j.rates[c]>0)uah[c]=j.rates.UAH/j.rates[c]});
+  return {uah,date:new Date(j.time_last_update_unix*1000).toLocaleDateString('ru-RU'),source:'ExchangeRate-API, рыночный средний'};
+}
+async function refresh(){
+  $('refresh').disabled=true;$('rateInfo').textContent='Загружаю курс…';
+  let failed=false;
+  try{
+    rates=await fromNBU().catch(fromER);
+    rates.fetched=new Date().toLocaleString('ru-RU');
+    store('kopilka-rates',rates);
+  }catch{failed=true}
+  $('refresh').disabled=false;
+  render(failed);
+}
+
+function render(failed){
+  const info=$('rateInfo');
+  info.className=failed?'bad':'mut';
+  info.textContent=rates
+    ?(failed?'Не удалось обновить, показан сохранённый курс. ':'')+`${rates.source} на ${rates.date}. Получен ${rates.fetched}.`
+    :(failed?'Не удалось загрузить курс. Проверьте интернет и нажмите «Обновить».':'Загружаю курс…');
+  $('rates').replaceChildren(...CUR.slice(1).filter(c=>rates?.uah[c]).map(c=>row('1 '+c,rates.uah[c].toFixed(c==='CZK'?3:2)+' UAH')));
+  const c=$('credit');c.replaceChildren();
+  if(rates?.source.startsWith('Exchange')){const a=document.createElement('a');a.href='https://www.exchangerate-api.com';a.target='_blank';a.textContent='Rates By Exchange Rate API';c.append(a)}
+
+  renderPay();
+  const g=data.goal;
+  $('title').textContent=g?.name||'Копилка на цель';
+  $('list').replaceChildren(...(data.ops.length?[...data.ops].sort((a,b)=>b.date.localeCompare(a.date)).map(o=>{
+    const li=row(o.date.split('-').reverse().join('.')+(Number.isFinite(o.pay)&&Number.isFinite(o.pct)?` · ${o.pct}% от ${money(o.pay,o.cur)}`:''),(o.sum>0?'+':'−')+money(Math.abs(o.sum),o.cur));
+    const del=document.createElement('button');del.type='button';del.textContent='Удалить';
+    del.onclick=()=>{if(confirm('Удалить эту запись?')){data.ops=data.ops.filter(x=>x!==o);save()}};
+    li.append(del);return li;
+  }):[row('Записей пока нет','')]));
+
+  const cur=g?.cur||'UAH';
+  let total=0,missing=false;
+  data.ops.forEach(o=>{const v=conv(o.sum,o.cur,cur);if(v===null)missing=true;else total+=v});
+  $('saved').textContent=missing?'—':money(total,cur);
+  $('stats').replaceChildren();
+  const pct=g&&!missing?Math.max(0,total/g.sum*100):0;
+  $('fill').style.width=Math.min(100,pct)+'%';
+  $('ofGoal').textContent=missing?'Нужен курс, чтобы пересчитать накопления':g?`из ${money(g.sum,cur)} (${pct.toFixed(1)}%)`:'Укажите цель ниже';
+  if(!g||missing)return;
+  const left=g.sum-total,lines=[];
+  if(left<=0.005)lines.push('Цель достигнута 🎉');
+  else{
+    lines.push('Осталось: '+money(left,cur));
+    const alt=['UAH','USD','EUR'].filter(x=>x!==cur).map(x=>{const v=conv(left,cur,x);return v===null?null:money(v,x)}).filter(Boolean);
+    if(alt.length)lines.push('Это примерно '+alt.join(' или '));
+    if(g.date){
+      const days=Math.round((Date.parse(g.date)-Date.parse(today()))/864e5);
+      if(days<0)lines.push('Срок цели уже прошёл');
+      else if(days<31)lines.push(`Дней до срока: ${days}. Нужно отложить ${money(left,cur)}`);
+      else lines.push(`Дней до срока: ${days}. Откладывайте около ${money(left/(days/30.44),cur)} в месяц`);
+    }
+  }
+  $('stats').replaceChildren(...lines.map(t=>{const d=document.createElement('div');d.textContent=t;return d}));
+}
+function renderPay(){
+  const p=data.pay||{},cur=p.cur||'UAH';
+  [...$('pcts').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===p.pct));
+  const sum=+$('pSum').value,part=sum>0&&p.pct?Math.round(sum*p.pct)/100:0;
+  $('pAdd').disabled=!part;
+  $('pRes').textContent=part?money(part,cur):'—';
+  if(!part){$('pInfo').textContent='Введите полученную сумму и выберите процент.';return}
+  const lines=[`${p.pct}% от зарплаты. Остаётся на жизнь: ${money(sum-part,cur)}.`];
+  const g=data.goal;
+  if(g){
+    let left=g.sum;
+    data.ops.forEach(o=>{const v=conv(o.sum,o.cur,g.cur);left=v===null||left===null?null:left-v});
+    const monthly=conv(part,cur,g.cur);
+    if(left>0.005&&monthly>0)lines.push(`Если каждый месяц откладывать столько же, до цели примерно ${Math.ceil(left/monthly-1e-9)} мес.`);
+  }
+  $('pInfo').textContent=lines.join(' ');
+}
+[15,30,50,75].forEach(n=>{
+  const b=document.createElement('button');b.type='button';b.textContent=n+'%';b.dataset.p=n;
+  b.onclick=()=>{data.pay={...data.pay,pct:n};save()};
+  $('pcts').append(b);
+});
+function fillPay(){if(data.pay)delete data.pay.sum;$('pSum').value='';$('pCur').value=data.pay?.cur||'UAH';$('pMsg').textContent=''}
+$('pSum').oninput=()=>{$('pMsg').textContent='';renderPay()};
+$('pCur').onchange=()=>{data.pay={...data.pay,cur:$('pCur').value};save()};
+$('pAdd').onclick=()=>{
+  const sum=+$('pSum').value,{pct,cur='UAH'}=data.pay||{};
+  if(!(sum>0&&pct))return;
+  const part=Math.round(sum*pct)/100;
+  data.ops.push({sum:part,cur,date:today(),pay:sum,pct});
+  $('pSum').value='';
+  $('pMsg').textContent=`Записано в копилку: ${money(part,cur)}.`;
+  save();
+};
+
+// цвета
+const VARS={cAcc:'--acc',cBg:'--bg',cCard:'--card'};
+let colors=load('kopilka-colors',{});
+const textOn=h=>{const [r,g,b]=[1,3,5].map(i=>{const c=parseInt(h.slice(i,i+2),16)/255;return c<=.03928?c/12.92:((c+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b>.179?'#000000':'#ffffff'};
+function applyColors(){
+  const st=document.documentElement.style;
+  ['--acc','--on','--bg','--card','--fg','--mut','--line','--title','color-scheme'].forEach(v=>st.removeProperty(v));
+  const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const std={cAcc:css('--acc'),cBg:css('--bg'),cCard:css('--card')};
+  for(const id in VARS){
+    const v=/^#[0-9a-f]{6}$/i.test(colors[id])?colors[id]:null;
+    if(v)st.setProperty(VARS[id],v);
+    $(id).value=v||(std[id].length===4?'#'+[...std[id].slice(1)].map(c=>c+c).join(''):std[id]);
+  }
+  if(colors.cAcc)st.setProperty('--on',textOn($('cAcc').value));
+  if(colors.cCard){
+    const t=textOn($('cCard').value);
+    st.setProperty('--fg',t);st.setProperty('--mut',t+'bb');st.setProperty('--line',t+'33');
+    st.setProperty('color-scheme',t==='#000000'?'light':'dark');
+  }
+  if(colors.cBg||colors.cCard)st.setProperty('--title',textOn($('cBg').value));
+}
+for(const id in VARS)$(id).oninput=e=>{colors[id]=e.target.value;store('kopilka-colors',colors);applyColors()};
+$('cReset').onclick=()=>{colors={};store('kopilka-colors',colors);applyColors()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyColors);
+applyColors();
+
+function row(a,b){const li=document.createElement('li');[a,b].forEach(t=>{const s=document.createElement('span');s.textContent=t;li.append(s)});return li}
+function fillGoal(){const g=data.goal;$('gName').value=g?.name||'';$('gSum').value=g?.sum||'';$('gCur').value=g?.cur||'UAH';$('gDate').value=g?.date||''}
+function save(){store('kopilka',data);render()}
+
+['gCur','oCur','pCur'].forEach(id=>CUR.forEach(c=>$(id).add(new Option(c,c))));
+$('goalForm').onsubmit=e=>{e.preventDefault();data.goal={name:$('gName').value.trim(),sum:+$('gSum').value,cur:$('gCur').value,date:$('gDate').value};save()};
+$('opForm').onsubmit=e=>{e.preventDefault();data.ops.push({sum:$('oSum').value*$('oType').value,cur:$('oCur').value,date:$('oDate').value});$('oSum').value='';save()};
+$('oDate').value=today();
+$('refresh').onclick=refresh;
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='kopilka-'+today()+'.json';a.click()};
+$('imp').onchange=async e=>{
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    const okOp=o=>Number.isFinite(o.sum)&&CUR.includes(o.cur)&&/^\d{4}-\d\d-\d\d$/.test(o.date);
+    if(!Array.isArray(d.ops)||!d.ops.every(okOp)||(d.goal&&!(d.goal.sum>0&&CUR.includes(d.goal.cur))))throw 0;
+    if(confirm('Заменить текущие данные данными из файла?')){data=d;fillGoal();fillPay();save();$('msg').textContent='Данные восстановлены.'}
+  }catch{$('msg').textContent='Этот файл не похож на копию из приложения.'}
+  e.target.value='';
+};
+fillGoal();fillPay();render();refresh();
+setInterval(refresh,36e5);
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
