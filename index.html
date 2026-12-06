@@ -40,6 +40,26 @@ input[type=color]{height:42px;padding:4px;cursor:pointer}
 <h1 id="title">Копилка на цель</h1>
 
 <section aria-live="polite">
+  <h2>Мой кошелёк</h2>
+  <div class="big" id="wTotal">0 UAH</div>
+  <div class="mut" id="wInfo"></div>
+  <ul id="wByCur"></ul>
+  <label style="margin-top:10px">Показывать общую сумму в<select id="wCur"></select></label>
+  <form id="wForm" style="margin-top:12px">
+    <div class="grid">
+      <label>Операция<select id="wType"><option value="1">Пополнение</option><option value="-1">Расход</option></select></label>
+      <label>Сумма<input id="wSum" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+      <label>Валюта<select id="wOpCur"></select></label>
+      <label>Дата<input id="wDate" type="date" required></label>
+    </div>
+    <label style="margin-top:10px">Заметка (необязательно)<input id="wNote" maxlength="60" placeholder="Например, зарплата"></label>
+    <button class="main">Записать</button>
+  </form>
+  <h2 style="margin-top:16px">История кошелька</h2>
+  <ul id="wList"></ul>
+</section>
+
+<section aria-live="polite">
   <div class="big" id="saved">—</div>
   <div id="ofGoal" class="mut">Укажите цель ниже</div>
   <div class="bar"><i id="fill"></i></div>
@@ -121,6 +141,7 @@ const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{$('msg').textContent='Браузер не даёт сохранить данные. Скачайте копию.'}};
 let data=load('kopilka',{goal:null,ops:[]});
+if(!Array.isArray(data.wallet))data.wallet=[];
 let rates=load('kopilka-rates',null); // {uah:{USD:..},date,source,fetched}
 
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
@@ -168,6 +189,7 @@ function render(failed){
   const c=$('credit');c.replaceChildren();
   if(rates?.source.startsWith('Exchange')){const a=document.createElement('a');a.href='https://www.exchangerate-api.com';a.target='_blank';a.textContent='Rates By Exchange Rate API';c.append(a)}
 
+  renderWallet();
   renderPay();
   const g=data.goal;
   $('title').textContent=g?.name||'Копилка на цель';
@@ -201,6 +223,23 @@ function render(failed){
     }
   }
   $('stats').replaceChildren(...lines.map(t=>{const d=document.createElement('div');d.textContent=t;return d}));
+}
+function renderWallet(){
+  const cur=data.wcur||'UAH',w=data.wallet;
+  const by={};w.forEach(o=>by[o.cur]=(by[o.cur]||0)+o.sum);
+  const lines=Object.keys(by).filter(c=>Math.abs(by[c])>0.004).map(c=>row(c,money(by[c],c)));
+  $('wByCur').replaceChildren(...lines);
+  let total=0,missing=false;
+  Object.keys(by).forEach(c=>{const v=conv(by[c],c,cur);if(v===null)missing=true;else total+=v});
+  $('wTotal').textContent=missing?'—':money(total,cur);
+  $('wInfo').textContent=missing?'Нужен курс, чтобы посчитать общую сумму. Суммы по валютам видны ниже.':(Object.keys(by).length>1?'Общая сумма по текущему курсу':'');
+  $('wCur').value=cur;
+  $('wList').replaceChildren(...(w.length?[...w].reverse().sort((a,b)=>b.date.localeCompare(a.date)).map(o=>{
+    const li=row(o.date.split('-').reverse().join('.')+(o.note?' · '+o.note:''),(o.sum>0?'+':'−')+money(Math.abs(o.sum),o.cur));
+    const del=document.createElement('button');del.type='button';del.textContent='Удалить';
+    del.onclick=()=>{if(confirm('Удалить эту запись?')){data.wallet=data.wallet.filter(x=>x!==o);save()}};
+    li.append(del);return li;
+  }):[row('Записей пока нет','')]));
 }
 function renderPay(){
   const p=data.pay||{},cur=p.cur||'UAH';
@@ -268,18 +307,23 @@ function row(a,b){const li=document.createElement('li');[a,b].forEach(t=>{const 
 function fillGoal(){const g=data.goal;$('gName').value=g?.name||'';$('gSum').value=g?.sum||'';$('gCur').value=g?.cur||'UAH';$('gDate').value=g?.date||''}
 function save(){store('kopilka',data);render()}
 
-['gCur','oCur','pCur'].forEach(id=>CUR.forEach(c=>$(id).add(new Option(c,c))));
+['gCur','oCur','pCur','wCur','wOpCur'].forEach(id=>CUR.forEach(c=>$(id).add(new Option(c,c))));
 $('goalForm').onsubmit=e=>{e.preventDefault();data.goal={name:$('gName').value.trim(),sum:+$('gSum').value,cur:$('gCur').value,date:$('gDate').value};save()};
 $('opForm').onsubmit=e=>{e.preventDefault();data.ops.push({sum:$('oSum').value*$('oType').value,cur:$('oCur').value,date:$('oDate').value});$('oSum').value='';save()};
-$('oDate').value=today();
+$('oDate').value=today();$('wDate').value=today();
+$('wCur').onchange=()=>{data.wcur=$('wCur').value;save()};
+$('wForm').onsubmit=e=>{e.preventDefault();
+  data.wallet.push({sum:Math.round($('wSum').value*$('wType').value*100)/100,cur:$('wOpCur').value,date:$('wDate').value,note:$('wNote').value.trim()});
+  $('wSum').value='';$('wNote').value='';save()};
 $('refresh').onclick=refresh;
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='kopilka-'+today()+'.json';a.click()};
 $('imp').onchange=async e=>{
   try{
     const d=JSON.parse(await e.target.files[0].text());
     const okOp=o=>Number.isFinite(o.sum)&&CUR.includes(o.cur)&&/^\d{4}-\d\d-\d\d$/.test(o.date);
+    if(d.wallet!==undefined&&!(Array.isArray(d.wallet)&&d.wallet.every(okOp)))throw 0;
     if(!Array.isArray(d.ops)||!d.ops.every(okOp)||(d.goal&&!(d.goal.sum>0&&CUR.includes(d.goal.cur))))throw 0;
-    if(confirm('Заменить текущие данные данными из файла?')){data=d;fillGoal();fillPay();save();$('msg').textContent='Данные восстановлены.'}
+    if(confirm('Заменить текущие данные данными из файла?')){data=d;if(!Array.isArray(data.wallet))data.wallet=[];fillGoal();fillPay();save();$('msg').textContent='Данные восстановлены.'}
   }catch{$('msg').textContent='Этот файл не похож на копию из приложения.'}
   e.target.value='';
 };
